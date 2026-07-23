@@ -17,24 +17,24 @@ HEADERS = {
 }
 
 CATEGORIES = {
-    "1": ("english-movies", "افلام اجنبي"),
-    "2": ("arabic-movies", "افلام عربي"),
-    "3": ("2026-movies", "افلام 2026"),
-    "4": ("action-movies", "اكشن"),
-    "5": ("drama-movies", "دراما"),
-    "6": ("comedy-movies", "كوميدي"),
-    "7": ("horror-movies", "رعب"),
-    "8": ("sci-fi-movies", "خيال علمي"),
-    "9": ("war-movies", "حروب"),
-    "10": ("turkish-movies", "افلام تركية"),
-    "11": ("anime-movies", "افلام انمي"),
-    "12": ("thriller-movies", "تشويق وإثارة"),
-    "13": ("indian-movies", "افلام هندي"),
-    "14": ("asian-movies", "افلام آسيوية"),
-    "15": ("adventure-movies", "مغامرات"),
-    "16": ("fantasy-movies", "فانتازيا"),
-    "17": ("crime-movies", "جريمة"),
-    "18": ("romance-movies", "رومانسي"),
+    "1": ("english-movies", "English Movies"),
+    "2": ("arabic-movies", "Arabic Movies"),
+    "3": ("2026-movies", "2026 Movies"),
+    "4": ("action-movies", "Action"),
+    "5": ("drama-movies", "Drama"),
+    "6": ("comedy-movies", "Comedy"),
+    "7": ("horror-movies", "Horror"),
+    "8": ("sci-fi-movies", "Sci-Fi"),
+    "9": ("war-movies", "War"),
+    "10": ("turkish-movies", "Turkish Movies"),
+    "11": ("anime-movies", "Anime"),
+    "12": ("thriller-movies", "Thriller"),
+    "13": ("indian-movies", "Indian Movies"),
+    "14": ("asian-movies", "Asian Movies"),
+    "15": ("adventure-movies", "Adventure"),
+    "16": ("fantasy-movies", "Fantasy"),
+    "17": ("crime-movies", "Crime"),
+    "18": ("romance-movies", "Romance"),
 }
 
 HISTORY_FILE = "history.json"
@@ -106,7 +106,6 @@ def scrape(cat_slug, pages=3, start_page=1):
             vid = vid_m.group(1)
             h3 = li.find("h3", class_="caption")
             title = h3.get_text(strip=True) if h3 else vid
-            title = re.sub(r"^فيلم\s*", "", title)
             dur = li.find("span", class_="pm-label-duration")
             movies.append({
                 "vid": vid,
@@ -143,7 +142,6 @@ def search(q, pages=5):
             seen_vids.add(vid)
             h3 = li.find("h3", class_="caption")
             title = h3.get_text(strip=True) if h3 else vid
-            title = re.sub(r"^فيلم\s*", "", title)
             dur = li.find("span", class_="pm-label-duration")
             all_movies.append({
                 "vid": vid,
@@ -192,12 +190,29 @@ def download(url, path, ftype="mp4"):
             return False
     else:
         try:
-            r = requests.get(url, headers=HEADERS, stream=True, timeout=120)
+            existing = 0
+            if os.path.exists(path):
+                existing = os.path.getsize(path)
+
+            headers = dict(HEADERS)
+            if existing > 0:
+                headers["Range"] = f"bytes={existing}-"
+                print(f"    Resuming from {existing / 1024 / 1024:.1f} MB...", end="")
+
+            r = requests.get(url, headers=headers, stream=True, timeout=120)
+            if existing > 0 and r.status_code == 206:
+                pass
+            elif r.status_code == 416:
+                return True
+            else:
+                existing = 0
+
             r.raise_for_status()
-            total = int(r.headers.get("content-length", 0))
-            dl = 0
+            total = int(r.headers.get("content-length", 0)) + existing
+            dl = existing
             start = time.time()
-            with open(path, "wb") as f:
+            mode = "ab" if existing > 0 else "wb"
+            with open(path, mode) as f:
                 for chunk in r.iter_content(1024 * 1024):
                     if chunk:
                         f.write(chunk)
@@ -221,7 +236,7 @@ def safe(name):
 
 def auto_download(cat, limit=10):
     if cat not in CATEGORIES:
-        print("  تصنيف غير معروف")
+        print("  Unknown category")
         return
 
     slug, name = CATEGORIES[cat]
@@ -231,11 +246,11 @@ def auto_download(cat, limit=10):
     if h.get("last_cat") == cat:
         last_page = h.get("last_page", 1)
 
-    print(f"\n  جاري جلب أفلام: {name} (من الصفحة {last_page})")
+    print(f"\n  Fetching movies: {name} (from page {last_page})")
     movies = scrape(slug, pages=3, start_page=last_page)
 
     if not movies:
-        print("  لا توجد أفلام جديدة.")
+        print("  No new movies found.")
         return
 
     new_movies = []
@@ -245,11 +260,11 @@ def auto_download(cat, limit=10):
                 new_movies.append(m)
 
     if not new_movies:
-        print(f"  جميع الأفلام محمّلة مسبقاً!")
-        print(f"  آخر صفحة: {last_page}")
+        print("  All movies already downloaded!")
+        print(f"  Last page: {last_page}")
         return
 
-    print(f"  أفلام جديدة: {len(new_movies)} (محمّلة مسبقاً: {len(movies) - len(new_movies)})")
+    print(f"  New movies: {len(new_movies)} | Already downloaded: {len(movies) - len(new_movies)}")
 
     for i, m in enumerate(new_movies[:limit], 1):
         if i > limit:
@@ -258,30 +273,28 @@ def auto_download(cat, limit=10):
         print(f"\n  [{i}/{min(limit, len(new_movies))}] {m['title']} ({m['duration']})")
 
         if find_existing_file(m["title"], name):
-            print(f"  موجود مسبقاً - تخطي")
+            print("  Already exists - skipping")
             mark_downloaded(m["vid"])
             continue
 
         src = get_source(m["vid"])
         if not src:
-            print(f"  لا يوجد مصدر - تخطي")
+            print("  No source - skipping")
             continue
 
         folder = os.path.join("downloads", name)
         os.makedirs(folder, exist_ok=True)
         out = os.path.join(folder, safe(m["title"]) + ".mp4")
 
-        print(f"  المصدر: {src['type'].upper()}")
+        print(f"  Source: {src['type'].upper()}")
         ok = download(src["url"], out, src["type"])
 
         if ok and os.path.exists(out) and os.path.getsize(out) > 1024 * 1024:
             mb = os.path.getsize(out) / 1024 / 1024
-            print(f"  تم! {mb:.1f} MB")
+            print(f"  Done! {mb:.1f} MB")
             mark_downloaded(m["vid"])
         else:
-            if os.path.exists(out):
-                os.remove(out)
-            print(f"  فشل")
+            print("  Failed - partial file saved, retry to resume")
 
         time.sleep(1)
 
@@ -290,34 +303,34 @@ def auto_download(cat, limit=10):
     h["last_page"] = last_page + 3
     save_history(h)
 
-    print(f"\n  انتهى! آخر صفحة: {h['last_page']}")
+    print(f"\n  Finished! Last page: {h['last_page']}")
 
 
 def search_and_download(query, limit=0):
-    print(f"\n  جاري البحث: {query}...")
+    print(f"\n  Searching: {query}...")
     movies = search(query)
 
     if not movies:
-        print("  لا توجد نتائج.")
+        print("  No results found.")
         return
 
     h = load_history()
     new_movies = [m for m in movies if m["vid"] not in h["downloaded"]]
 
-    print(f"\n  نتائج: {len(movies)} | جديد: {len(new_movies)} | محمل: {len(movies) - len(new_movies)}")
+    print(f"\n  Results: {len(movies)} | New: {len(new_movies)} | Downloaded: {len(movies) - len(new_movies)}")
 
     for i, m in enumerate(new_movies[:30], 1):
-        status = "✓" if m["vid"] in h["downloaded"] else " "
+        status = "[x]" if m["vid"] in h["downloaded"] else "[ ]"
         exists = find_existing_file(m["title"])
         if exists:
-            status = "✓"
-        print(f"  {i:>3}. [{status}] {m['title'][:50]:<50} | {m['duration']}")
+            status = "[x]"
+        print(f"  {i:>3}. {status} {m['title'][:50]:<50} | {m['duration']}")
 
     if not new_movies:
-        print("\n  جميع النتائج محمّلة مسبقاً.")
+        print("\n  All results already downloaded.")
         return
 
-    sel = input(f"\n  اختر أرقام (1-{min(len(new_movies), 30)}) أو Enter للتحميل التلقائي: ").strip()
+    sel = input(f"\n  Select numbers (1-{min(len(new_movies), 30)}) or Enter for auto-download: ").strip()
 
     if not sel:
         chosen = new_movies[:limit] if limit > 0 else new_movies[:5]
@@ -338,19 +351,19 @@ def search_and_download(query, limit=0):
                     pass
         chosen = [new_movies[i] for i in idxs if 0 <= i < len(new_movies)]
 
-    print(f"\n  تحميل {len(chosen)} فيلم...")
+    print(f"\n  Downloading {len(chosen)} movie(s)...")
 
     for i, m in enumerate(chosen, 1):
         print(f"\n  [{i}/{len(chosen)}] {m['title']}")
 
         if find_existing_file(m["title"]):
-            print(f"  موجود مسبقاً")
+            print("  Already exists")
             mark_downloaded(m["vid"])
             continue
 
         src = get_source(m["vid"])
         if not src:
-            print(f"  لا يوجد مصدر")
+            print("  No source")
             continue
 
         os.makedirs("downloads", exist_ok=True)
@@ -359,10 +372,10 @@ def search_and_download(query, limit=0):
         ok = download(src["url"], out, src["type"])
         if ok and os.path.exists(out):
             mb = os.path.getsize(out) / 1024 / 1024
-            print(f"  تم! {mb:.1f} MB")
+            print(f"  Done! {mb:.1f} MB")
             mark_downloaded(m["vid"])
         else:
-            print(f"  فشل")
+            print("  Failed")
 
         time.sleep(1)
 
@@ -370,20 +383,21 @@ def search_and_download(query, limit=0):
 def show_status():
     h = load_history()
     downloaded = len(h["downloaded"])
-    last_cat = h.get("last_cat", "لا يوجد")
+    last_cat = h.get("last_cat", "None")
     last_page = h.get("last_page", 1)
 
     files = globmod.glob("downloads/**/*.mp4", recursive=True)
     total_size = sum(os.path.getsize(f) for f in files) / 1024 / 1024 / 1024
 
-    print(f"\n  --- الحالة ---")
-    print(f"  أفلام محمّلة: {downloaded}")
-    print(f"  ملفات في الديسك: {len(files)} ({total_size:.2f} GB)")
-    print(f"  آخر تصنيف: {last_cat}")
-    print(f"  آخر صفحة: {last_page}")
+    print("\n  --- Status ---")
+    print(f"  Downloaded movies: {downloaded}")
+    print(f"  Files on disk: {len(files)} ({total_size:.2f} GB)")
+    cat_name = CATEGORIES.get(last_cat, ("", last_cat))[1] if last_cat else "None"
+    print(f"  Last category: {cat_name}")
+    print(f"  Last page: {last_page}")
 
     if files:
-        print(f"\n  المجلدات:")
+        print("\n  Folders:")
         dirs = {}
         for f in files:
             d = os.path.dirname(f)
@@ -391,97 +405,171 @@ def show_status():
                 dirs[d] = 0
             dirs[d] += 1
         for d, count in sorted(dirs.items()):
-            print(f"    {d}: {count} ملف")
+            print(f"    {d}: {count} file(s)")
+
+
+def prompt(msg):
+    return input(f"  {msg}: ").strip()
+
+
+def main_menu():
+    print("")
+    print("  ==========================================")
+    print("           QFilm Downloader")
+    print("  ==========================================")
+    print("")
+    print("  [1] Auto Download")
+    print("  [2] Resume Last Category")
+    print("  [3] Search & Download")
+    print("  [4] Download Single Movie (URL)")
+    print("  [5] Show Status")
+    print("  [6] Reset History")
+    print("  [0] Exit")
+    print("")
+    print("  ==========================================")
+    choice = prompt("Choose a number")
+    return choice
+
+
+def category_menu():
+    print("")
+    print("  --- Select Category ---")
+    print("")
+    for k, v in CATEGORIES.items():
+        print(f"  [{k:>2}] {v}")
+    print("")
+    return prompt("Choose category number")
+
+
+def handle_auto():
+    cat = category_menu()
+    if cat not in CATEGORIES:
+        print("  Unknown category")
+        return
+    limit_str = prompt("Number of movies (Enter = 10)")
+    limit = int(limit_str) if limit_str.isdigit() else 10
+    auto_download(cat, limit)
+
+
+def handle_search():
+    query = prompt("Search query")
+    if not query:
+        print("  Please enter a search query")
+        return
+    search_and_download(query)
+
+
+def handle_dl():
+    url = prompt("Movie URL")
+    vid_m = re.search(r"vid=([a-f0-9]+)", url)
+    if not vid_m:
+        print("  Invalid URL")
+        return
+    vid = vid_m.group(1)
+    title = prompt("Movie name (Enter = auto)") or vid
+
+    if is_downloaded(vid):
+        print("  Already downloaded!")
+        return
+
+    print(f"  [1/1] Downloading {title}...")
+    src = get_source(vid)
+    if not src:
+        print("  No source found")
+        return
+
+    os.makedirs("downloads", exist_ok=True)
+    out = os.path.join("downloads", safe(title) + ".mp4")
+    ok = download(src["url"], out, src["type"])
+    if ok:
+        mb = os.path.getsize(out) / 1024 / 1024
+        print(f"  [1/1] Done! {mb:.1f} MB")
+        mark_downloaded(vid)
+    else:
+        print("  [1/1] Failed - try again to resume")
+
+
+def handle_resume():
+    h = load_history()
+    cat = h.get("last_cat", "")
+    if cat and cat in CATEGORIES:
+        print(f"  Resuming: {CATEGORIES[cat][1]}")
+        auto_download(cat, 10)
+    else:
+        print("  No previous category found.")
 
 
 def main():
-    if len(sys.argv) < 2:
-        print("""
-  QFilm Downloader
+    if len(sys.argv) >= 2:
+        cmd = sys.argv[1]
 
-  الأوامر:
-    python run.py auto [تصنيف] [عدد]     - تحميل تلقائي (يكمّل من حيث توقف)
-    python run.py search [كلمة]          - بحث وتحميل
-    python run.py dl [رابط] [اسم]       - تحميل فيلم واحد
-    python run.py resume                 - استئناف آخر تصنيف
-    python run.py status                 - عرض الحالة
-    python run.py reset                  - مسح السجل
-
-  التصنيفات:
-    1=اجنبي  2=عربي  3=2026  4=اكشن  5=دراما  6=كوميدي
-    7=رعب  8=خيال  9=حروب  10=تركي  11=انمي  12=اثارة
-    13=هندي  14=اسيوي  15=مغامرات  16=فانتازيا  17=جريمة  18=رومانسي
-
-  أمثلة:
-    python run.py auto 1 10        - تحميل 10 أفلام أجنبي (يكمّل من حيث وقف)
-    python run.py auto 3 20        - تحميل 20 فيلم 2026
-    python run.py resume           - استئناف آخر تصنيف
-    python run.py search "spider man" - بحث عن سبايدر مان
-    python run.py search "the last of us" - بحث عن مسلسل
-""")
+        if cmd == "auto":
+            cat = sys.argv[2] if len(sys.argv) > 2 else "1"
+            limit = int(sys.argv[3]) if len(sys.argv) > 3 else 10
+            auto_download(cat, limit)
+        elif cmd == "resume":
+            handle_resume()
+        elif cmd == "search":
+            query = " ".join(sys.argv[2:])
+            if query:
+                search_and_download(query)
+            else:
+                print("  Please enter a search query")
+        elif cmd == "dl":
+            url = sys.argv[2] if len(sys.argv) > 2 else ""
+            vid_m = re.search(r"vid=([a-f0-9]+)", url)
+            if not vid_m:
+                print("  Invalid URL")
+                return
+            vid = vid_m.group(1)
+            title = sys.argv[3] if len(sys.argv) > 3 else vid
+            if is_downloaded(vid):
+                print("  Already downloaded!")
+                return
+            print(f"  [1/1] Downloading {title}...")
+            src = get_source(vid)
+            if not src:
+                print("  No source found")
+                return
+            os.makedirs("downloads", exist_ok=True)
+            out = os.path.join("downloads", safe(title) + ".mp4")
+            ok = download(src["url"], out, src["type"])
+            if ok:
+                mb = os.path.getsize(out) / 1024 / 1024
+                print(f"  [1/1] Done! {mb:.1f} MB")
+                mark_downloaded(vid)
+            else:
+                print("  [1/1] Failed - try again to resume")
+        elif cmd == "status":
+            show_status()
+        elif cmd == "reset":
+            save_history({"downloaded": [], "last_cat": "", "last_page": 1})
+            print("  History cleared")
+        else:
+            print(f"  Unknown command: {cmd}")
         return
 
-    cmd = sys.argv[1]
+    while True:
+        choice = main_menu()
 
-    if cmd == "auto":
-        cat = sys.argv[2] if len(sys.argv) > 2 else "1"
-        limit = int(sys.argv[3]) if len(sys.argv) > 3 else 10
-        auto_download(cat, limit)
-
-    elif cmd == "resume":
-        h = load_history()
-        cat = h.get("last_cat", "")
-        if cat and cat in CATEGORIES:
-            print(f"  استئناف: {CATEGORIES[cat][1]}")
-            auto_download(cat, 10)
+        if choice == "1":
+            handle_auto()
+        elif choice == "2":
+            handle_resume()
+        elif choice == "3":
+            handle_search()
+        elif choice == "4":
+            handle_dl()
+        elif choice == "5":
+            show_status()
+        elif choice == "6":
+            save_history({"downloaded": [], "last_cat": "", "last_page": 1})
+            print("  History cleared")
+        elif choice == "0":
+            print("  Goodbye!")
+            break
         else:
-            print("  لا يوجد تصنيف سابق. استخدم: python run.py auto 1 10")
-
-    elif cmd == "search":
-        query = " ".join(sys.argv[2:])
-        if query:
-            search_and_download(query)
-        else:
-            print("  اكتب كلمة البحث")
-
-    elif cmd == "dl":
-        url = sys.argv[2] if len(sys.argv) > 2 else ""
-        vid_m = re.search(r"vid=([a-f0-9]+)", url)
-        if not vid_m:
-            print("  رابط غير صحيح")
-            return
-        vid = vid_m.group(1)
-        title = sys.argv[3] if len(sys.argv) > 3 else vid
-
-        if is_downloaded(vid):
-            print(f"  محمّل مسبقاً!")
-            return
-
-        print(f"  جاري تحميل {title}...")
-        src = get_source(vid)
-        if not src:
-            print("  لا يوجد مصدر")
-            return
-
-        os.makedirs("downloads", exist_ok=True)
-        out = os.path.join("downloads", safe(title) + ".mp4")
-        ok = download(src["url"], out, src["type"])
-        if ok:
-            mb = os.path.getsize(out) / 1024 / 1024
-            print(f"  تم! {mb:.1f} MB → {out}")
-            mark_downloaded(vid)
-        else:
-            print("  فشل")
-
-    elif cmd == "status":
-        show_status()
-
-    elif cmd == "reset":
-        save_history({"downloaded": [], "last_cat": "", "last_page": 1})
-        print("  تم مسح السجل")
-
-    else:
-        print(f"  أمر غير معروف: {cmd}")
+            print("  Unknown option")
 
 
 if __name__ == "__main__":
