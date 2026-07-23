@@ -234,6 +234,15 @@ def safe(name):
     return re.sub(r"[\\/:*?\"<>|]", "", re.sub(r"\s+", " ", name).strip())[:100]
 
 
+def get_year(title):
+    m = re.search(r'(\d{4})', title)
+    if m:
+        y = int(m.group(1))
+        if 1900 <= y <= 2030:
+            return y
+    return 0
+
+
 def auto_download(cat, limit=10):
     if cat not in CATEGORIES:
         print("  Unknown category")
@@ -247,7 +256,7 @@ def auto_download(cat, limit=10):
         last_page = h.get("last_page", 1)
 
     print(f"\n  Fetching movies: {name} (from page {last_page})")
-    movies = scrape(slug, pages=3, start_page=last_page)
+    movies = scrape(slug, pages=5, start_page=last_page)
 
     if not movies:
         print("  No new movies found.")
@@ -264,7 +273,10 @@ def auto_download(cat, limit=10):
         print(f"  Last page: {last_page}")
         return
 
+    new_movies.sort(key=lambda x: get_year(x["title"]), reverse=True)
+
     print(f"  New movies: {len(new_movies)} | Already downloaded: {len(movies) - len(new_movies)}")
+    print(f"  Sorting: newest first ({get_year(new_movies[0]['title'])} -> {get_year(new_movies[-1]['title'])})")
 
     for i, m in enumerate(new_movies[:limit], 1):
         if i > limit:
@@ -300,7 +312,7 @@ def auto_download(cat, limit=10):
 
     h = load_history()
     h["last_cat"] = cat
-    h["last_page"] = last_page + 3
+    h["last_page"] = last_page + 5
     save_history(h)
 
     print(f"\n  Finished! Last page: {h['last_page']}")
@@ -436,7 +448,7 @@ def category_menu():
     print("  --- Select Category ---")
     print("")
     for k, v in CATEGORIES.items():
-        print(f"  [{k:>2}] {v}")
+        print(f"  [{k:>2}] {v[1]}")
     print("")
     return prompt("Choose category number")
 

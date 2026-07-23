@@ -28,12 +28,26 @@ if %errorlevel% neq 0 (
     pip install beautifulsoup4
 )
 
-echo [2/2] Starting...
+echo [2/2] Ready!
+echo.
+echo ==========================================
+echo.
+echo   [1] Movies (QFilm)
+echo   [2] Series (VioLa / TopCinema)
 echo.
 echo ==========================================
 echo.
 
-python run.py %*
+set /p choice="  Choose (1 or 2): "
+
+if "%choice%"=="1" (
+    python run.py %*
+) else if "%choice%"=="2" (
+    python series.py %*
+) else (
+    echo   Invalid choice
+    python run.py %*
+)
 
 echo.
 echo ==========================================

@@ -1,0 +1,6 @@
+downloads/
+series_downloads/
+__pycache__/
+*.pyc
+series_history.json
+history.json
