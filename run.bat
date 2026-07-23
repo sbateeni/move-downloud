@@ -41,12 +41,12 @@ echo.
 set /p choice="  Choose (1 or 2): "
 
 if "%choice%"=="1" (
-    python run.py %*
+    python movies\run.py %*
 ) else if "%choice%"=="2" (
-    python series.py %*
+    python -m series.main %*
 ) else (
     echo   Invalid choice
-    python run.py %*
+    python movies\run.py %*
 )
 
 echo.

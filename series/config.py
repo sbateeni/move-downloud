@@ -5,7 +5,7 @@ import glob as globmod
 import requests
 
 
-HISTORY_FILE = "series_history.json"
+HISTORY_FILE = os.path.join(os.path.dirname(os.path.dirname(__file__)), "series_history.json")
 
 SITES = {
     "1": {
@@ -85,9 +85,10 @@ def mark_downloaded(vid):
 
 
 def find_existing_file(title):
+    root = get_project_root()
     patterns = [
-        f"series_downloads/*/{safe(title)}*.mp4",
-        f"series_downloads/{safe(title)}*.mp4",
+        os.path.join(root, "series_downloads", "*", safe(title) + "*.mp4"),
+        os.path.join(root, "series_downloads", safe(title) + "*.mp4"),
     ]
     for pat in patterns:
         files = globmod.glob(pat)
@@ -136,3 +137,11 @@ def get_episode_number(title):
     if m:
         return int(m.group(1))
     return 0
+
+
+def prompt(msg):
+    return input(f"  {msg}: ").strip()
+
+
+def get_project_root():
+    return os.path.dirname(os.path.dirname(os.path.abspath(__file__)))

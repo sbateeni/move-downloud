@@ -3,4 +3,5 @@ series_downloads/
 __pycache__/
 *.pyc
 series_history.json
+movie_history.json
 history.json

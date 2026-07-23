@@ -10,6 +10,7 @@ from bs4 import BeautifulSoup
 
 
 BASE = "https://a.qfilm.tv"
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 HEADERS = {
     "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
                   "(KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36",
@@ -37,7 +38,7 @@ CATEGORIES = {
     "18": ("romance-movies", "Romance"),
 }
 
-HISTORY_FILE = "history.json"
+HISTORY_FILE = os.path.join(ROOT, "movie_history.json")
 
 
 def get(url):
@@ -75,9 +76,9 @@ def mark_downloaded(vid):
 
 def find_existing_file(title, category=""):
     patterns = [
-        f"downloads/{category}/{safe(title)}*.mp4",
-        f"downloads/*/{safe(title)}*.mp4",
-        f"downloads/{safe(title)}*.mp4",
+        os.path.join(ROOT, "downloads", category, safe(title) + "*.mp4"),
+        os.path.join(ROOT, "downloads", "*", safe(title) + "*.mp4"),
+        os.path.join(ROOT, "downloads", safe(title) + "*.mp4"),
     ]
     for pat in patterns:
         files = globmod.glob(pat)
@@ -294,7 +295,7 @@ def auto_download(cat, limit=10):
             print("  No source - skipping")
             continue
 
-        folder = os.path.join("downloads", name)
+        folder = os.path.join(ROOT, "downloads", name)
         os.makedirs(folder, exist_ok=True)
         out = os.path.join(folder, safe(m["title"]) + ".mp4")
 
@@ -378,8 +379,8 @@ def search_and_download(query, limit=0):
             print("  No source")
             continue
 
-        os.makedirs("downloads", exist_ok=True)
-        out = os.path.join("downloads", safe(m["title"]) + ".mp4")
+        os.makedirs(os.path.join(ROOT, "downloads"), exist_ok=True)
+        out = os.path.join(ROOT, "downloads", safe(m["title"]) + ".mp4")
 
         ok = download(src["url"], out, src["type"])
         if ok and os.path.exists(out):
@@ -398,7 +399,7 @@ def show_status():
     last_cat = h.get("last_cat", "None")
     last_page = h.get("last_page", 1)
 
-    files = globmod.glob("downloads/**/*.mp4", recursive=True)
+    files = globmod.glob(os.path.join(ROOT, "downloads", "**", "*.mp4"), recursive=True)
     total_size = sum(os.path.getsize(f) for f in files) / 1024 / 1024 / 1024
 
     print("\n  --- Status ---")
@@ -490,8 +491,8 @@ def handle_dl():
         print("  No source found")
         return
 
-    os.makedirs("downloads", exist_ok=True)
-    out = os.path.join("downloads", safe(title) + ".mp4")
+    os.makedirs(os.path.join(ROOT, "downloads"), exist_ok=True)
+    out = os.path.join(ROOT, "downloads", safe(title) + ".mp4")
     ok = download(src["url"], out, src["type"])
     if ok:
         mb = os.path.getsize(out) / 1024 / 1024
@@ -543,8 +544,8 @@ def main():
             if not src:
                 print("  No source found")
                 return
-            os.makedirs("downloads", exist_ok=True)
-            out = os.path.join("downloads", safe(title) + ".mp4")
+            os.makedirs(os.path.join(ROOT, "downloads"), exist_ok=True)
+            out = os.path.join(ROOT, "downloads", safe(title) + ".mp4")
             ok = download(src["url"], out, src["type"])
             if ok:
                 mb = os.path.getsize(out) / 1024 / 1024
